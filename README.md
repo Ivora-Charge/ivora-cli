@@ -120,10 +120,11 @@ When the only stored profile is live, read-only commands use it without `--live`
 `--live`. This is newer than the published 0.2.0, which needs `--live` on every command.
 
 - These commands do this: `whoami`, `stations list|get`, `operations list|get`,
-  `tariffs list|get`, `webhooks list|get`, `api` (GET only), `export`, `plan`, `logs tail`,
-  `logs export` and `listen` (`validate` is offline and uses no profile).
-- Everything else still needs `--live` or `--profile <name>`, including `tariffs quote`,
-  `tariffs simulate` and `logout`. The same will hold for any command that writes or controls a charger.
+  `tariffs list|get`, `webhooks list|get`, `api` (GET only), `export`, `plan`, `logs tail` and
+  `logs export` (`validate` is offline and uses no profile).
+- Everything else still needs `--live` or `--profile <name>`, including `listen` (it can forward
+  events to a local receiver), `tariffs quote`, `tariffs simulate` and `logout`. The same will hold
+  for any command that writes or controls a charger.
 - Once a second profile is stored, such as a test profile, the exception no longer applies and
   commands use the test profile as before.
 - It never applies to `IVORA_API_KEY`: a live key from the environment always follows the rules
@@ -174,9 +175,10 @@ These commands are newer than the published 0.2.0: until the next release,
 
 All three read the project's event log (`GET /v1/tenants/{tenant_id}/events`, the same events
 webhooks deliver) and send only GET requests to `/v1`: they never register, change or test a
-webhook. They use the test profile unless you pass `--live` (or the
-[only stored profile is live](#only-a-live-profile)), and print the profile and project
-they read on stderr. `--tenant <id>` picks the project when the key reaches several.
+webhook. They use the test profile unless you pass `--live`, and print the profile and project
+they read on stderr. `logs tail` and `logs export` also use a live profile without `--live` when it
+is the [only stored profile](#only-a-live-profile); `listen` never does. `--tenant <id>` picks the
+project when the key reaches several.
 
 - The key needs `stations:read`. Events with billing data appear only with `billing:read`, and
   `station.ocpp_message` only with `stations:diagnostics`. The API keeps some event types for a

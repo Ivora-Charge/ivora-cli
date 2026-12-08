@@ -135,7 +135,6 @@ describe('default to the only stored live profile', () => {
       ['plan', '--tenant', '42', '-f', file],
       ['logs', 'tail', '--tenant', '42'],
       ['logs', 'export', '--tenant', '42', '--since', '1d', '--out', join(s.dir, 'e.jsonl')],
-      ['listen', '--tenant', '42'],
     ]) {
       api.requests.length = 0;
       await s.go(argv);
@@ -174,11 +173,28 @@ describe('default to the only stored live profile', () => {
     assert.equal(api.requests.length, 0);
   });
 
+  it('refuses listen without --live, with or without --forward', async () => {
+    const s = await setup(['live'], { IVORA_WEBHOOK_SECRET: 'fake-local-secret' });
+    api.handle('GET', '/v1/tenants/42/events', () => ({ status: 403 }));
+    for (const argv of [
+      ['listen', '--tenant', '42'],
+      ['listen', '--tenant', '42', '--forward', 'http://127.0.0.1:9/webhooks'],
+    ]) {
+      assert.equal(await s.go(argv), ExitCode.Auth, argv.join(' '));
+      assert.match(s.stderr.text, /live profile "live" exists\. Add --live to the command/);
+      assert.doesNotMatch(s.stderr.text, /only stored profile/);
+    }
+    assert.equal(api.requests.length, 0);
+    // With the explicit flag it reads the live event log (the mock's 403 ends the run).
+    await s.go(['--live', 'listen', '--tenant', '42']);
+    assert.deepEqual(bearers(), [`Bearer ${LIVE_KEY}`]);
+  });
+
   it('never lists a command that sends anything but a GET', () => {
     for (const c of COMMANDS) {
       if (c.method !== 'GET') assert.ok(!LIVE_DEFAULT_COMMANDS.has(c.command), c.command);
     }
-    for (const name of ['login', 'logout', 'tariffs quote', 'tariffs simulate']) {
+    for (const name of ['login', 'logout', 'listen', 'tariffs quote', 'tariffs simulate']) {
       assert.ok(!LIVE_DEFAULT_COMMANDS.has(name), name);
     }
   });
