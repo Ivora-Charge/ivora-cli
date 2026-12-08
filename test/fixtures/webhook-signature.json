@@ -1,0 +1,21 @@
+{
+  "description": "Computed with the verification algorithm of the public webhook guide (Python hmac), not with the CLI. All values are fake.",
+  "secret": "example-local-webhook-secret",
+  "timestamp": 1767225600,
+  "event": {
+    "id": "evt_00000000000000000000000000000001",
+    "sequence": 41,
+    "type": "station.connected",
+    "tenant_id": 42,
+    "resource_id": "5",
+    "created_at": "2026-01-01T00:00:00Z",
+    "data": {
+      "note": "Zürich \"A\""
+    },
+    "station_id": 5,
+    "station_sequence": 9,
+    "occurred_at": null
+  },
+  "body": "{\"id\":\"evt_00000000000000000000000000000001\",\"type\":\"station.connected\",\"tenant_id\":42,\"resource_id\":\"5\",\"created_at\":\"2026-01-01T00:00:00Z\",\"data\":{\"note\":\"Zürich \\\"A\\\"\"},\"station_id\":5,\"station_sequence\":9,\"occurred_at\":null}",
+  "signature": "t=1767225600,v1=d4af7fd128d95bcbfcc119c57da231bf6259e927276dfe5390e211eaf94d1896"
+}

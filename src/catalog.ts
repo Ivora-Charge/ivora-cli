@@ -100,18 +100,19 @@ export const COMMANDS: readonly CatalogEntry[] = [
     command: 'webhooks get',
     operationId: 'webhooks_and_events_read_one_webhook_endpoint',
   },
+  // Also the feed behind `logs export` and `listen`.
+  {
+    method: 'GET',
+    path: `${T}/events`,
+    command: 'logs tail',
+    operationId: 'webhooks_and_events_poll_tenant_events_by_cursor',
+  },
   // Other read-only (GET) operations, reachable through `ivora api <operationId>`.
   {
     method: 'GET',
     path: `${T}/webhooks/{webhook_id}/deliveries`,
     command: 'api',
     operationId: 'webhooks_and_events_read_delivery_attempts_for_an_endpoint',
-  },
-  {
-    method: 'GET',
-    path: `${T}/events`,
-    command: 'api',
-    operationId: 'webhooks_and_events_poll_tenant_events_by_cursor',
   },
   {
     method: 'GET',
