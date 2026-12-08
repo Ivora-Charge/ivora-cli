@@ -19,8 +19,9 @@ ivora --live whoami           # shows who you are signed in as: auth type and sc
 ivora --live stations list    # an example read command against production
 ```
 
-Live is an explicit opt-in on every command: a live profile is never the default, so pass `--live`
-on each command you run against production, not only on `login`.
+Live is an explicit opt-in: pass `--live` on each command you run against production, not only on
+`login`. There is one exception for reading, described under
+[Only a live profile](#only-a-live-profile).
 
 A plain `ivora login` uses the test profile. A fresh install has no test environment set up, so
 without an address it stops with a usage error that says so, points you to `ivora --live login`
@@ -64,7 +65,7 @@ The CLI only calls the public `/v1` API. It has no staff or admin commands.
 ivora login                                 # browser sign-in (OAuth) where the environment offers it
 printf '%s' "$KEY" | ivora login --with-key # API key from stdin, a hidden prompt or IVORA_API_KEY
 ivora --live login                          # live is an explicit opt-in
-ivora whoami                                # test profile: shows the auth type (OAuth or API key) and scopes
+ivora whoami                                # test profile (or the only profile, if it is live): auth type and scopes
 ivora --live whoami                         # the same for the live profile
 ivora logout                                # test profile: revoke the browser sign-in and clear stored credentials
 ivora --live logout                         # the same for the live profile
@@ -108,8 +109,28 @@ as command-line arguments.
 - The config file (`~/.config/ivora/config.toml`) holds profile names, environments, the auth type,
   the token expiry time and keychain references only, never keys or tokens.
 - Test keys (`iv_test_`) work with test profiles and live keys (`iv_live_`) with live profiles.
-  A live profile is never the default: pass `--live` (or `--profile <name>`) every time. This is the
+  Pass `--live` (or `--profile <name>`) to use a live profile; the exception is below. This is the
   same for browser sign-in and `logout`.
+
+### Only a live profile
+
+When the only stored profile is live, read-only commands use it without `--live`, so after
+`ivora --live login` a plain `ivora whoami` reads production. Each such run says so on stderr
+(`Using live profile live (only stored profile)`); stdout, including `--json`, is the same as with
+`--live`. This is newer than the published 0.2.0, which needs `--live` on every command.
+
+- These commands do this: `whoami`, `stations list|get`, `operations list|get`,
+  `tariffs list|get`, `webhooks list|get`, `api` (GET only), `export`, `plan`, `logs tail`,
+  `logs export` and `listen` (`validate` is offline and uses no profile).
+- Everything else still needs `--live` or `--profile <name>`, including `tariffs quote`,
+  `tariffs simulate` and `logout`. The same will hold for any command that writes or controls a charger.
+- Once a second profile is stored, such as a test profile, the exception no longer applies and
+  commands use the test profile as before.
+- It never applies to `IVORA_API_KEY`: a live key from the environment always follows the rules
+  above.
+
+Scripts that must not read production by accident should not rely on a machine having no test
+profile: set `IVORA_API_KEY` to a test key, or name the profile with `--profile`.
 
 ## Read-only resources
 
@@ -153,7 +174,8 @@ These commands are newer than the published 0.2.0: until the next release,
 
 All three read the project's event log (`GET /v1/tenants/{tenant_id}/events`, the same events
 webhooks deliver) and send only GET requests to `/v1`: they never register, change or test a
-webhook. They use the test profile unless you pass `--live`, and print the profile and project
+webhook. They use the test profile unless you pass `--live` (or the
+[only stored profile is live](#only-a-live-profile)), and print the profile and project
 they read on stderr. `--tenant <id>` picks the project when the key reaches several.
 
 - The key needs `stations:read`. Events with billing data appear only with `billing:read`, and

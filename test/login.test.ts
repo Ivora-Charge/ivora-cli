@@ -202,7 +202,7 @@ describe('ivora login', () => {
     assert.equal(await s.go(['login', '--key', TEST_KEY]), ExitCode.Usage);
   });
 
-  it('live is opt-in: login --live makes a live profile that is never the default', async () => {
+  it('login --live makes a live profile that is never the current one', async () => {
     const s = await sandbox();
     queueLiveAccess();
     assert.equal(
@@ -211,9 +211,13 @@ describe('ivora login', () => {
     );
     assert.equal(await s.secrets.get('profile:live'), LIVE_KEY);
     assert.doesNotMatch(await readFile(join(s.dir, 'ivora', 'config.toml'), 'utf8'), /current/);
-    // Without --live the live profile is not used, even with a live key in the environment.
+    // The only stored profile is live: a read-only command uses it and says so.
+    queueLiveAccess();
+    assert.equal(await s.go(['whoami']), ExitCode.Ok);
+    assert.match(s.stderr.text, /Using live profile live \(only stored profile\)/);
+    // Anything else still needs --live.
     const before = api.requests.length;
-    assert.equal(await s.go(['whoami']), ExitCode.Auth);
+    assert.equal(await s.go(['logout']), ExitCode.Usage);
     assert.equal(api.requests.length, before);
     queueLiveAccess();
     assert.equal(await s.go(['--live', 'whoami']), ExitCode.Ok);

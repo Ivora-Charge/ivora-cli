@@ -18,6 +18,7 @@ import { validateCommand } from './commands/validate.js';
 import { apiCommand } from './commands/api.js';
 import { logsCommand } from './commands/logs.js';
 import { listenCommand } from './commands/listen.js';
+import { LIVE_DEFAULT_COMMANDS } from './catalog.js';
 import { validateIdempotencyKey } from './lib/http.js';
 import {
   CLI_VERSION,
@@ -124,7 +125,10 @@ export function buildProgram(
     .description('Command-line client for the public Ivora /v1 API (pre-alpha).')
     .version(versionText(), '-v, --version', 'print the CLI and API versions')
     .option('--profile <name>', 'profile to use (default: the current profile, else "test")')
-    .option('--live', 'use the live profile')
+    .option(
+      '--live',
+      'use the live profile (read-only commands default to it if it is the only one)',
+    )
     .option('--json', 'machine-readable output on stdout')
     .option(
       '-y, --yes',
@@ -154,6 +158,13 @@ export function buildProgram(
   const env = io.env ?? process.env;
   const stdin = io.stdin ?? process.stdin;
   let store: SecretStore | undefined = io.secrets;
+  // The running command's name below `ivora`, e.g. "stations list".
+  let running = '';
+  program.hook('preAction', (_program, action) => {
+    const names: string[] = [];
+    for (let c: Command = action; c.parent; c = c.parent) names.unshift(c.name());
+    running = names.join(' ');
+  });
   const ctx: CommandContext = {
     stdout: io.stdout,
     stderr: io.stderr,
@@ -169,6 +180,7 @@ export function buildProgram(
     ...(io.signal ? { signal: io.signal } : {}),
     ...(io.sleep ? { sleep: io.sleep } : {}),
     globals: () => program.opts<GlobalOptions>(),
+    readOnly: () => LIVE_DEFAULT_COMMANDS.has(running),
     out: () =>
       new Output({
         stdout: io.stdout,

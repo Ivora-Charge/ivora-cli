@@ -11,6 +11,8 @@ import { CliError, ExitCode } from './output.js';
  *
  * A live profile is an explicit opt-in: it is never the "current" profile, so a command only
  * reaches production when the user passes `--live` (or names a live profile with `--profile`).
+ * The one exception: when the only stored profile is live, the read-only commands listed in
+ * the catalog use it (see `onlyLiveProfile`).
  */
 
 export type Environment = 'test' | 'live';
@@ -202,6 +204,20 @@ export function selectProfileName(
 }
 
 /**
+ * The live profile a read-only command may use without a flag: the only stored profile, when it
+ * is live and neither `--profile` nor `--live` was given. The caller decides whether the command
+ * is read-only.
+ */
+export function onlyLiveProfile(
+  options: { profile?: string; live?: boolean },
+  config: ProfileConfig,
+): Profile | undefined {
+  if (options.profile !== undefined || options.live) return undefined;
+  const [only, ...others] = Object.values(config.profiles);
+  return only?.environment === 'live' && others.length === 0 ? only : undefined;
+}
+
+/**
  * The error text for a selected profile that does not exist. When it is the default profile and
  * a live profile does exist, the likely mistake is a missing `--live`, so name the live profile
  * instead of sending the user back to `ivora login`.
@@ -214,7 +230,7 @@ export function missingProfileMessage(name: string, config: ProfileConfig, live 
       return (
         `No profile "${name}", but the live profile "${liveName}" exists. ` +
         `Add ${flag} to the command, for example \`ivora ${flag} whoami\`. ` +
-        'Live is an explicit opt-in on every command.'
+        'Live is an explicit opt-in for this command.'
       );
     }
   }

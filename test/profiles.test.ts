@@ -4,6 +4,7 @@ import { describe, it } from 'node:test';
 import { ExitCode } from '../src/lib/output.js';
 import {
   missingProfileMessage,
+  onlyLiveProfile,
   PRODUCTION_API_BASE,
   assertKeyMatchesProfile,
   configDir,
@@ -105,6 +106,20 @@ describe('profiles', () => {
     assert.equal(selectProfileName({ live: true }, { profiles: {} }), 'live');
     assert.equal(selectProfileName({ profile: 'ci' }, { current: 'live', profiles: {} }), 'ci');
     assert.equal(selectProfileName({}, { current: 'staging', profiles: {} }), 'staging');
+  });
+
+  it('offers a default only for a single stored live profile and no flags', () => {
+    const only = { profiles: { live } };
+    assert.equal(onlyLiveProfile({}, only), live);
+    const prod: Profile = { name: 'prod', environment: 'live' };
+    assert.equal(onlyLiveProfile({}, { profiles: { prod } }), prod);
+    assert.equal(onlyLiveProfile({ live: true }, only), undefined);
+    assert.equal(onlyLiveProfile({ profile: 'live' }, only), undefined);
+    assert.equal(onlyLiveProfile({ profile: '' }, only), undefined);
+    assert.equal(onlyLiveProfile({}, { profiles: {} }), undefined);
+    assert.equal(onlyLiveProfile({}, { profiles: { test } }), undefined);
+    assert.equal(onlyLiveProfile({}, { profiles: { test, live } }), undefined);
+    assert.equal(onlyLiveProfile({}, { profiles: { live, prod } }), undefined);
   });
 
   it('places the config under XDG, APPDATA or ~/.config', () => {

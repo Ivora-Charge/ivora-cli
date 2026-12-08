@@ -9,6 +9,9 @@
 - `ivora listen` prints webhook events from the event log and can POST them to a local URL with a
   locally computed `Ivora-Signature`.
 - All three send only GET requests to `/v1`.
+- When the only stored profile is live, read-only commands now use it without `--live` and say so
+  on stderr (IVP-1168). `tariffs quote`, `tariffs simulate` and `logout` still need `--live`, and
+  the rules for `IVORA_API_KEY` are unchanged.
 
 ## 0.2.0
 
