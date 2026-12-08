@@ -45,14 +45,15 @@ Requires Node.js 22.12 or later. To build from source instead, see
 
 **v0.2 (pre-alpha).** Implemented: `ivora login` (browser OAuth or API key), `ivora logout`, `ivora profiles`, `ivora whoami`,
 the read-only resource commands below (stations, operations, tariffs, webhooks, and `ivora api`
-for GET operations), and the site-file commands `ivora validate`, `ivora export` and `ivora plan`.
-No command writes to your account; `ivora export` only writes a local file. Behaviour and output may still change between releases.
+for GET operations), the event-log commands `ivora logs tail`, `ivora logs export` and
+`ivora listen`, and the site-file commands `ivora validate`, `ivora export` and `ivora plan`.
+No command writes to your account; `ivora export` and `ivora logs export` only write a local file. Behaviour and output may still change between releases.
 
 Not yet available (planned for later releases; the CLI cannot change anything on your account):
 
 - station commands that write: add, connect, decommission
 - remote commands: trigger, reset, unlock, start, stop, with confirmations
-- `ivora logs tail` (OCPP message log) and `ivora listen` (forward webhook events to a local URL)
+- following a station's OCPP message log
 - write operations through `ivora api`
 
 The CLI only calls the public `/v1` API. It has no staff or admin commands.
@@ -135,6 +136,60 @@ ivora api locations_read_one_location --path location_id=1
   Anything that writes or controls a charger is refused in this release.
 - Exit codes: 0 ok, 1 API or network error, 2 usage, 4 timeout, 5 authentication. Errors show the
   API's error code and request id.
+
+## Events: logs and listen
+
+```sh
+ivora logs tail                                      # follow new events; Ctrl-C to stop
+ivora logs tail --since 15m --type station.connected
+ivora logs export --since 2026-01-01 --until 2026-02-01 --out january.jsonl
+ivora logs export --since 7d --out week.csv
+ivora listen                                         # print webhook events as they happen
+ivora listen --forward http://localhost:3000/webhooks
+```
+
+These commands are newer than the published 0.2.0: until the next release,
+[install from source](#install-from-source) to use them.
+
+All three read the project's event log (`GET /v1/tenants/{tenant_id}/events`, the same events
+webhooks deliver) and send only GET requests to `/v1`: they never register, change or test a
+webhook. They use the test profile unless you pass `--live`, and print the profile and project
+they read on stderr. `--tenant <id>` picks the project when the key reaches several.
+
+- The key needs `stations:read`. Events with billing data appear only with `billing:read`, and
+  `station.ocpp_message` only with `stations:diagnostics`. The API keeps some event types for a
+  limited time (`meter.sampled` 7 days, `station.ocpp_message` 3 days).
+- `tail` and `listen` poll (every 5 seconds, or `--interval <seconds>`) and start with new events.
+  `--since <time>` starts earlier, and `--after <sequence>` resumes where a previous run stopped
+  (the command prints it on exit).
+- Times are a date (`2026-01-31`, midnight UTC), a time with an offset (`2026-01-31T12:00:00Z`) or
+  an age (`30s`, `15m`, `2h`, `7d`), compared with the event's `created_at`. The API cannot start
+  reading at a time, so `--since`, `export` and a first `tail` or `listen` page through the older
+  events first; on a busy project this takes a while.
+- `--type <event-type>` keeps one event type. With `--json`, each event is one JSON line.
+- On `429` the CLI waits as long as `Retry-After` says and continues from the same place. Server
+  and network errors are retried too (`export` gives up after a few). Authentication and
+  permission errors end the command with exit code 5.
+
+`logs export` writes `[--since, --until)` (`--until` defaults to now) as JSONL, or as CSV when
+`--out` ends in `.csv` (or with `--format`). In CSV, `data` is a JSON string, and a text cell that
+would start a spreadsheet formula gets a leading `'`. An existing file is not overwritten unless
+you pass `--force`, and a failed or cancelled export writes no file.
+
+### Forwarding to a local receiver
+
+```sh
+export IVORA_WEBHOOK_SECRET=any-local-value   # your receiver verifies with the same value
+ivora listen --forward http://localhost:3000/webhooks
+```
+
+Each event is POSTed with `Ivora-Event-Id`, `Ivora-Event-Type` and
+`Ivora-Signature: t=<unix>,v1=<hex HMAC-SHA256 of '<t>.<body>'>`, the scheme Ivora webhooks use,
+so your verification code runs unchanged. The signature is computed on your machine with your
+local secret, not a server endpoint's. Only `localhost`, `127.0.0.1` and `[::1]` are accepted,
+redirects are not followed, and a failed delivery is reported and not retried. The body is rebuilt
+from the event log, so it is not byte-for-byte what a server delivery would send, and webhook
+endpoint filters (stations, meter interval, OCPP actions) do not apply.
 
 ## Site file (`ivora.yaml`): validate, export and plan
 

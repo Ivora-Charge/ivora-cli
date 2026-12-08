@@ -16,6 +16,8 @@ import { exportCommand } from './commands/export.js';
 import { planCommand } from './commands/plan.js';
 import { validateCommand } from './commands/validate.js';
 import { apiCommand } from './commands/api.js';
+import { logsCommand } from './commands/logs.js';
+import { listenCommand } from './commands/listen.js';
 import { validateIdempotencyKey } from './lib/http.js';
 import {
   CLI_VERSION,
@@ -48,6 +50,10 @@ export interface RunIo {
   openUrl?: OpenUrl;
   /** Shortens the wait for the browser callback (tests). */
   loginTimeoutMs?: number;
+  /** Stands in for Ctrl-C (tests). */
+  signal?: AbortSignal;
+  /** Replaces waiting between polls and retries (tests). */
+  sleep?: (ms: number) => Promise<unknown>;
 }
 
 /** Reads a line from the terminal without echoing it. */
@@ -160,6 +166,8 @@ export function buildProgram(
     ...(io.fetch ? { fetch: io.fetch } : {}),
     openUrl: io.openUrl ?? openInBrowser,
     ...(io.loginTimeoutMs !== undefined ? { loginTimeoutMs: io.loginTimeoutMs } : {}),
+    ...(io.signal ? { signal: io.signal } : {}),
+    ...(io.sleep ? { sleep: io.sleep } : {}),
     globals: () => program.opts<GlobalOptions>(),
     out: () =>
       new Output({
@@ -182,6 +190,8 @@ export function buildProgram(
   program.addCommand(apiCommand(ctx));
   program.addCommand(validateCommand(ctx));
   program.addCommand(planCommand(ctx));
+  program.addCommand(logsCommand(ctx));
+  program.addCommand(listenCommand(ctx));
   inheritSettings(program);
   return program;
 }

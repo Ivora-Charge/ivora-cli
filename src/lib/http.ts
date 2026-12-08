@@ -23,6 +23,8 @@ export class ApiError extends CliError {
   readonly code: string | undefined;
   readonly body: unknown;
   readonly requestId: string | undefined;
+  /** Seconds the server asked us to wait (429 only). */
+  retryAfter?: number;
 
   constructor(
     status: number,
@@ -37,6 +39,14 @@ export class ApiError extends CliError {
     this.code = code;
     this.body = body;
     this.requestId = requestId;
+  }
+}
+
+/** No response at all: a timeout or a network failure. Safe to try a read again. */
+export class TransportError extends CliError {
+  constructor(message: string, exitCode: ExitCode) {
+    super(message, exitCode);
+    this.name = 'TransportError';
   }
 }
 
@@ -109,6 +119,8 @@ export interface ClientOptions {
   /** Receives redacted request/response lines for --debug. */
   debug?: (line: string) => void;
   sleep?: (ms: number) => Promise<unknown>;
+  /** Cancels requests in flight and retry waits (Ctrl-C in long-running commands). */
+  signal?: AbortSignal;
   /**
    * For OAuth sessions: returns a fresh access token. Called once after a 401, and the request
    * is replayed with the new token. A failure ends the command (the user must log in again).
@@ -134,8 +146,10 @@ export interface ApiResponse<T> {
 }
 
 export class ApiClient {
-  private readonly options: Required<Omit<ClientOptions, 'debug' | 'refreshToken' | 'authType'>> &
-    Pick<ClientOptions, 'debug' | 'refreshToken' | 'authType'>;
+  private readonly options: Required<
+    Omit<ClientOptions, 'debug' | 'refreshToken' | 'authType' | 'signal'>
+  > &
+    Pick<ClientOptions, 'debug' | 'refreshToken' | 'authType' | 'signal'>;
   private token: string;
 
   constructor(options: ClientOptions) {
@@ -143,7 +157,7 @@ export class ApiClient {
       fetch: globalThis.fetch,
       maxRetries: 2,
       timeoutMs: 30_000,
-      sleep: (ms: number) => delay(ms),
+      sleep: (ms: number) => delay(ms, undefined, { signal: options.signal }),
       ...options,
       // https only (plain http just for loopback): the key is never sent in clear text.
       baseUrl: validateBaseUrl(options.baseUrl),
@@ -189,9 +203,12 @@ export class ApiClient {
           headers,
           body,
           redirect: 'error',
-          signal: AbortSignal.timeout(this.options.timeoutMs),
+          signal: this.options.signal
+            ? AbortSignal.any([this.options.signal, AbortSignal.timeout(this.options.timeoutMs)])
+            : AbortSignal.timeout(this.options.timeoutMs),
         });
       } catch (err) {
+        if (this.options.signal?.aborted) throw err;
         const timeout =
           err instanceof Error && (err.name === 'TimeoutError' || err.name === 'AbortError');
         // Reads are safe to repeat; writes repeat with the same Idempotency-Key.
@@ -200,7 +217,7 @@ export class ApiClient {
           await this.options.sleep(backoffMs(attempt));
           continue;
         }
-        throw new CliError(
+        throw new TransportError(
           timeout
             ? `Request timed out: ${method} ${path}`
             : `Network error: ${(err as Error).message}`,
@@ -235,13 +252,17 @@ export class ApiClient {
           '. Browser sign-in (OAuth) cannot use imports or migration commands; ' +
           'use an API key instead: `ivora login --with-key`';
       }
-      throw new ApiError(
+      const error = new ApiError(
         res.status,
         code,
         requestId ? `${message} (request id: ${requestId})` : message,
         data,
         requestId,
       );
+      if (res.status === 429) {
+        error.retryAfter = parseRetryAfter(res.headers.get('retry-after'), Date.now(), 300);
+      }
+      throw error;
     }
   }
 

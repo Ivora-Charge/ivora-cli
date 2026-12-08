@@ -75,6 +75,11 @@ export class Output {
     this.stdout.write(redact(JSON.stringify(data ?? null, null, 2)) + '\n');
   }
 
+  /** Writes one compact JSON value per line (JSONL), for streamed results. */
+  jsonLine(data: unknown): void {
+    this.stdout.write(redact(JSON.stringify(data)) + '\n');
+  }
+
   /** Writes a human line to stdout (not used in --json mode). */
   line(text: string): void {
     if (!this.json) this.stdout.write(redact(text) + '\n');

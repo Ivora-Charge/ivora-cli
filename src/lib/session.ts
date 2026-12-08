@@ -39,6 +39,10 @@ export interface CommandContext {
   openUrl: OpenUrl;
   /** How long `ivora login` waits for the browser callback (tests shorten it). */
   loginTimeoutMs?: number;
+  /** Stands in for Ctrl-C in long-running commands (tests). */
+  signal?: AbortSignal;
+  /** Replaces waiting between polls and retries (tests). */
+  sleep?: (ms: number) => Promise<unknown>;
   globals(): GlobalOptions;
   out(): Output;
 }
@@ -71,7 +75,10 @@ export async function saveTokens(
  * or the secret store. Live is an opt-in: a live profile or live key is used only with
  * `--live` or `--profile <live profile>`.
  */
-export async function openSession(ctx: CommandContext): Promise<Session> {
+export async function openSession(
+  ctx: CommandContext,
+  opts: { signal?: AbortSignal } = {},
+): Promise<Session> {
   const g = ctx.globals();
   const config = await loadConfig(ctx.env);
   const name = selectProfileName(g, config);
@@ -131,6 +138,10 @@ export async function openSession(ctx: CommandContext): Promise<Session> {
 
   const baseUrl = resolveBaseUrl(profile, ctx.env, (text) => ctx.out().info(`note: ${text}`));
   const debug = g.debug ? (line: string): void => ctx.out().info(line) : undefined;
+  const longRunning = {
+    ...(opts.signal ? { signal: opts.signal } : {}),
+    ...(ctx.sleep ? { sleep: ctx.sleep } : {}),
+  };
   if (authType === 'oauth') {
     // Refresh silently before expiry, or on a 401 (the client calls this once and replays).
     const refresh = async (): Promise<string> => {
@@ -157,6 +168,7 @@ export async function openSession(ctx: CommandContext): Promise<Session> {
       apiVersion: g.apiVersion,
       authType: 'oauth',
       refreshToken: refresh,
+      ...longRunning,
       ...(ctx.fetch ? { fetch: ctx.fetch } : {}),
       ...(debug ? { debug } : {}),
     });
@@ -166,6 +178,7 @@ export async function openSession(ctx: CommandContext): Promise<Session> {
     baseUrl,
     apiKey,
     apiVersion: g.apiVersion,
+    ...longRunning,
     ...(ctx.fetch ? { fetch: ctx.fetch } : {}),
     ...(debug ? { debug } : {}),
   });

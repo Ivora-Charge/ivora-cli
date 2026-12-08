@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+- `ivora logs tail` follows the project's event log (polling), with `--since`, `--after` and
+  `--type`.
+- `ivora logs export` writes a date range of events to JSONL or CSV and refuses to overwrite a
+  file without `--force`.
+- `ivora listen` prints webhook events from the event log and can POST them to a local URL with a
+  locally computed `Ivora-Signature`.
+- All three send only GET requests to `/v1`.
+
 ## 0.2.0
 
 - README quick start now uses `ivora --live whoami` and `ivora --live stations list` after

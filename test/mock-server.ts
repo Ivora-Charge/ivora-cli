@@ -25,6 +25,23 @@ export interface MockResponse {
   headers?: Record<string, string>;
 }
 
+export type Handler = (query: URLSearchParams) => MockResponse;
+
+/**
+ * The event log (`GET .../events`): events after the `after` sequence, ascending, at most
+ * `limit`, optionally of one `type`. Reads `events` live, so a test can append to it.
+ */
+export function eventFeed(events: { sequence: number; type: string }[]): Handler {
+  return (query) => {
+    const after = Number(query.get('after') ?? 0);
+    const type = query.get('type');
+    const data = events
+      .filter((e) => e.sequence > after && (type === null || e.type === type))
+      .slice(0, Number(query.get('limit') ?? 50));
+    return { status: 200, body: { data, next_cursor: data.at(-1)?.sequence ?? after } };
+  };
+}
+
 interface Operation {
   method: string;
   pattern: RegExp;
@@ -76,6 +93,8 @@ export interface MockApi {
   requests: RecordedRequest[];
   /** Queues a response for the next request matching method and path (exact path). */
   enqueue(method: string, path: string, response: MockResponse): void;
+  /** Answers every request for method and path with `handler`; queued responses come first. */
+  handle(method: string, path: string, handler: Handler): void;
   close(): Promise<void>;
 }
 
@@ -95,6 +114,7 @@ export async function startMockApi(spec: Spec = loadSpec()): Promise<MockApi> {
   const operations = compileOperations(spec);
   const queued = new Map<string, MockResponse[]>();
   const requests: RecordedRequest[] = [];
+  const handlers = new Map<string, Handler>();
 
   const server: Server = createServer((req, res) => {
     void (async () => {
@@ -127,6 +147,11 @@ export async function startMockApi(spec: Spec = loadSpec()): Promise<MockApi> {
         send(next);
         return;
       }
+      const handler = handlers.get(`${method} ${url.pathname}`);
+      if (handler) {
+        send(handler(url.searchParams));
+        return;
+      }
       const op = operations.find((o) => o.method === method && o.pattern.test(url.pathname));
       send(
         op
@@ -144,6 +169,9 @@ export async function startMockApi(spec: Spec = loadSpec()): Promise<MockApi> {
     enqueue(method, path, response) {
       const k = `${method.toUpperCase()} ${path}`;
       queued.set(k, [...(queued.get(k) ?? []), response]);
+    },
+    handle(method, path, handler) {
+      handlers.set(`${method.toUpperCase()} ${path}`, handler);
     },
     close: () =>
       new Promise<void>((resolve, reject) =>
