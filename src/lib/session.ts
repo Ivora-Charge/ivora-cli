@@ -6,6 +6,7 @@ import {
   loadConfig,
   resolveBaseUrl,
   missingProfileMessage,
+  onlyLiveProfile,
   selectProfileName,
   type Profile,
   type ProfileConfig,
@@ -44,6 +45,8 @@ export interface CommandContext {
   /** Replaces waiting between polls and retries (tests). */
   sleep?: (ms: number) => Promise<unknown>;
   globals(): GlobalOptions;
+  /** True when the running command is read-only (`LIVE_DEFAULT_COMMANDS`); absent means no. */
+  readOnly?(): boolean;
   out(): Output;
 }
 
@@ -73,7 +76,9 @@ export async function saveTokens(
 /**
  * Resolves the profile, key and API client for a command. The key comes from `IVORA_API_KEY`
  * or the secret store. Live is an opt-in: a live profile or live key is used only with
- * `--live` or `--profile <live profile>`.
+ * `--live` or `--profile <live profile>`, except that a read-only command uses a stored live
+ * profile when it is the only one, and says so on stderr. A key from `IVORA_API_KEY` never
+ * gets that default.
  */
 export async function openSession(
   ctx: CommandContext,
@@ -81,9 +86,11 @@ export async function openSession(
 ): Promise<Session> {
   const g = ctx.globals();
   const config = await loadConfig(ctx.env);
-  const name = selectProfileName(g, config);
-  const stored = config.profiles[name];
   const envKey = ctx.env.IVORA_API_KEY || undefined;
+  const liveDefault =
+    envKey === undefined && ctx.readOnly?.() === true ? onlyLiveProfile(g, config) : undefined;
+  const name = liveDefault?.name ?? selectProfileName(g, config);
+  const stored = config.profiles[name];
 
   let profile: Profile;
   let apiKey: string;
@@ -129,13 +136,15 @@ export async function openSession(
       ExitCode.Usage,
     );
   }
-  if (profile.environment === 'live' && !g.live && g.profile !== profile.name) {
+  if (profile.environment === 'live' && !g.live && g.profile !== profile.name && !liveDefault) {
     throw new CliError(
       'Live access is opt-in: pass --live (or --profile <name> for a live profile).',
       ExitCode.Usage,
     );
   }
 
+  // Before any request, and on stderr so `--json` output stays parseable.
+  if (liveDefault) ctx.out().info(`Using live profile ${name} (only stored profile)`);
   const baseUrl = resolveBaseUrl(profile, ctx.env, (text) => ctx.out().info(`note: ${text}`));
   const debug = g.debug ? (line: string): void => ctx.out().info(line) : undefined;
   const longRunning = {

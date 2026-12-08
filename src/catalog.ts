@@ -188,6 +188,30 @@ export const COMMANDS: readonly CatalogEntry[] = [
   },
 ];
 
+/**
+ * Commands that only read, so they may use a live profile without `--live` when it is the only
+ * stored profile. A command that is not listed here needs the explicit opt-in: never add one
+ * that writes to the account or controls a charger. `tariffs quote` and `tariffs simulate` send
+ * a POST and stay opt-in. `listen` stays opt-in too: with `--forward` it sends events on to a
+ * local receiver. `validate` is offline and needs no profile.
+ */
+export const LIVE_DEFAULT_COMMANDS: ReadonlySet<string> = new Set([
+  'whoami',
+  'stations list',
+  'stations get',
+  'operations list',
+  'operations get',
+  'tariffs list',
+  'tariffs get',
+  'webhooks list',
+  'webhooks get',
+  'api', // calls GET operations only
+  'export',
+  'plan',
+  'logs tail',
+  'logs export',
+]);
+
 /** Looks up a cataloged operation by operationId. */
 export function findOperation(operationId: string): CatalogEntry | undefined {
   return COMMANDS.find((c) => c.operationId === operationId);
